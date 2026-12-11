@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Java Throwable Tree Explorer</title>
+<style>
+:root{color-scheme:light;--ink:#20283a;--muted:#68738a;--line:#aab4c4;--paper:#f5f7fb;--panel:#fff;--blue:#315f9f;--blue2:#e7f0ff;--red:#9e4d48;--red2:#fff0ed;--green:#26745b;--green2:#e9f7f0}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:24px clamp(18px,4vw,52px) 18px;background:#17243a;color:#fff}
+h1{font-size:clamp(24px,3vw,34px);margin:0 0 6px;letter-spacing:-.03em}
+header p{margin:0;color:#d1d9e8;max-width:900px}
+main{padding:20px clamp(12px,2vw,28px) 44px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+input{flex:1;min-width:240px;padding:12px 14px;border:1px solid #c6cfdd;border-radius:10px;font:inherit;background:white;outline:none}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #315f9f22}
+button{border:1px solid #c6cfdd;background:#fff;color:var(--ink);padding:10px 13px;border-radius:9px;font:inherit;cursor:pointer}
+button:hover{background:#edf2f9}
+.status{font-size:13px;color:var(--muted);min-width:130px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+.tree-card,.detail{background:var(--panel);border:1px solid #dce2eb;border-radius:14px;box-shadow:0 3px 14px #23334d0a}
+.tree-head{padding:13px 16px;border-bottom:1px solid #e5e9f0;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.tree-head strong{font-size:14px}.tree-head span{font-size:12px;color:var(--muted)}
+#viewport{height:min(76vh,900px);min-height:520px;overflow:auto;background:linear-gradient(#fff,#fbfcff);border-radius:0 0 14px 14px}
+svg{display:block;max-width:none}
+.node{cursor:pointer}.node rect{fill:#fff;stroke:#aab4c4;stroke-width:1.4;rx:7}
+.node text{font-size:13px;fill:#26334a;pointer-events:none}
+.node.root rect{fill:#e8edf5;stroke:#63758f;stroke-width:1.8}
+.node.error rect{fill:var(--red2);stroke:#c88980}
+.node.exception rect{fill:var(--blue2);stroke:#7f9fce}
+.node.runtime rect{fill:var(--green2);stroke:#7db49d}
+.node.selected rect{stroke:#174f9c;stroke-width:3;filter:drop-shadow(0 2px 4px #315f9f44)}
+.node.match rect{stroke:#d58a00;stroke-width:3;fill:#fff4c9}
+.node.dim{opacity:.24}
+.edge{fill:none;stroke:var(--line);stroke-width:1.35}
+.detail{position:sticky;top:12px;padding:18px}
+.detail .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:700}
+.detail h2{font-size:23px;line-height:1.2;margin:7px 0 12px;overflow-wrap:anywhere}
+.detail p{color:#455168;margin:0 0 14px}
+.pill{display:inline-block;font-size:12px;padding:4px 8px;border-radius:99px;background:#edf1f7;color:#46536b;margin:0 5px 8px 0}
+.path{font-size:12px;color:var(--muted);border-top:1px solid #e6eaf0;padding-top:12px;overflow-wrap:anywhere}
+.hint{font-size:12px;color:var(--muted);margin-top:12px}
+.empty{padding:22px;color:var(--muted)}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.detail{position:static;order:-1}.detail h2{font-size:20px}#viewport{height:65vh}}
+</style>
+</head>
+<body>
+<header>
+<h1>Java Throwable Tree Explorer</h1>
+<p>Explore the Java error and exception hierarchy. Select a class in the tree to read its purpose, or search by class name.</p>
+</header>
+<main>
+<div class="toolbar">
+<input id="search" type="search" placeholder="Search a class, e.g. NullPointerException…" autocomplete="off" aria-label="Search Java errors and exceptions">
+<button id="prev" title="Previous match">↑ Previous</button>
+<button id="next" title="Next match">↓ Next</button>
+<button id="reset">Show full tree</button>
+<span class="status" id="status" aria-live="polite">Loading tree…</span>
+</div>
+<div class="layout">
+<section class="tree-card">
+<div class="tree-head"><strong>Inheritance tree</strong><span>Scroll to explore · click a box for details</span></div>
+<div id="viewport"><svg id="tree" role="img" aria-label="Interactive Java Throwable inheritance tree"></svg></div>
+</section>
+<aside class="detail" aria-live="polite">
+<div class="eyebrow">Selected Java type</div>
+<h2 id="detailName">Throwable</h2>
+<div id="detailTags"><span class="pill">Root class</span></div>
+<p id="detailDesc">The superclass of all errors and exceptions in Java.</p>
+<div class="path" id="detailPath">java.lang.Throwable</div>
+<div class="hint">Tip: use the search box to find a class. Matching nodes are highlighted; press Enter or use the arrows to move between matches.</div>
+</aside>
+</div>
+<p class="hint">Scope note: this is an expanded learning map of the core Java hierarchy and commonly used Java SE exception types, not every exception class in every Java SE module, third-party library, or application. The exact API list can vary by Java release.</p>
+</main>
+<script>
+const DATA = {"name": "Throwable", "desc": "Root class of everything Java can throw or catch. It stores a message, a stack trace, an optional cause, and suppressed exceptions.", "children": [{"name": "Error", "desc": "A serious problem that applications generally are not expected to recover from. Errors are unchecked; methods do not need to declare them.", "children": [{"name": "LinkageError", "desc": "A class or library dependency is incompatible, missing, or cannot be linked correctly.", "children": [{"name": "BootstrapMethodError", "desc": "A dynamic call site or dynamic constant could not be linked by its bootstrap method.", "children": []}, {"name": "ClassCircularityError", "desc": "The JVM detects a circular dependency while loading a class hierarchy.", "children": []}, {"name": "ClassFormatError", "desc": "A class file is malformed or cannot be interpreted.", "children": []}, {"name": "ExceptionInInitializerError", "desc": "A static initializer fails while a class is being initialized.", "children": []}, {"name": "IncompatibleClassChangeError", "desc": "A class changed incompatibly after another class was compiled against it.", "children": [{"name": "AbstractMethodError", "desc": "Code tries to invoke an abstract method that the runtime class does not implement as expected.", "children": []}, {"name": "IllegalAccessError", "desc": "Code attempts to access a field or method that is not accessible at runtime.", "children": []}, {"name": "InstantiationError", "desc": "Code attempts to instantiate an abstract class or interface.", "children": []}, {"name": "NoSuchFieldError", "desc": "A field expected by compiled code is absent at runtime.", "children": []}, {"name": "NoSuchMethodError", "desc": "A method expected by compiled code is absent at runtime.", "children": []}]}, {"name": "NoClassDefFoundError", "desc": "The JVM needs a class definition at runtime but cannot find or initialize it. Often follows a failed earlier load or a classpath/deployment issue.", "children": []}, {"name": "UnsatisfiedLinkError", "desc": "The JVM cannot find a native implementation for a declared native method.", "children": []}, {"name": "UnsupportedClassVersionError", "desc": "The runtime JVM does not support the class-file version produced by the compiler.", "children": []}, {"name": "VerifyError", "desc": "The bytecode verifier finds an inconsistency or safety problem in a class file.", "children": []}]}, {"name": "VirtualMachineError", "desc": "The JVM encounters a serious failure or lacks resources needed to continue.", "children": [{"name": "InternalError", "desc": "An unexpected internal error occurs in the JVM.", "children": []}, {"name": "OutOfMemoryError", "desc": "The JVM cannot allocate an object because memory is exhausted and further allocation is not possible.", "children": []}, {"name": "StackOverflowError", "desc": "A thread's stack is exhausted, commonly due to excessively deep recursion.", "children": []}, {"name": "UnknownError", "desc": "An unknown but serious exception has occurred in the JVM.", "children": []}]}, {"name": "AssertionError", "desc": "An assertion fails. Usually indicates that a condition assumed by the program is false.", "children": []}, {"name": "ThreadDeath", "desc": "Historically associated with stopping a thread; applications should not use it as normal control flow.", "children": []}, {"name": "AWTError", "desc": "A serious failure occurs in the Abstract Window Toolkit.", "children": []}, {"name": "AnnotationFormatError", "desc": "An annotation in a class file has an invalid format.", "children": []}, {"name": "CoderMalfunctionError", "desc": "A character-set encoder or decoder encounters an unexpected failure in its implementation.", "children": []}, {"name": "IOError", "desc": "A serious I/O error occurs; this is an Error rather than the usual IOException.", "children": []}, {"name": "FactoryConfigurationError", "desc": "A factory implementation cannot be located or configured.", "children": []}, {"name": "ServiceConfigurationError", "desc": "A service provider cannot be loaded or configured.", "children": []}, {"name": "GenericSignatureFormatError", "desc": "A malformed generic-signature attribute is encountered during reflection.", "children": []}]}, {"name": "Exception", "desc": "A condition an application may want to catch and handle. Checked exceptions must be caught or declared, except RuntimeException and its subclasses.", "children": [{"name": "RuntimeException", "desc": "Base class for unchecked exceptions, commonly caused by invalid arguments, invalid state, or programming mistakes. No catch-or-declare requirement.", "children": [{"name": "ArithmeticException", "desc": "An arithmetic operation has an exceptional condition, such as integer division by zero.", "children": []}, {"name": "ArrayStoreException", "desc": "An incompatible value is stored in an array whose runtime component type is more specific.", "children": []}, {"name": "ClassCastException", "desc": "An object is cast to a type it is not compatible with.", "children": []}, {"name": "ConcurrentModificationException", "desc": "A collection detects an unsupported structural modification while it is being iterated.", "children": []}, {"name": "DateTimeException", "desc": "A date/time value or operation is invalid.", "children": []}, {"name": "EnumConstantNotPresentException", "desc": "Code requests an enum constant that does not exist in the current enum definition.", "children": []}, {"name": "IllegalArgumentException", "desc": "A method receives an argument that is invalid.", "children": [{"name": "NumberFormatException", "desc": "A string cannot be parsed as the requested numeric type.", "children": []}]}, {"name": "IllegalMonitorStateException", "desc": "A thread performs a monitor operation, such as wait or notify, without owning that object's monitor.", "children": []}, {"name": "IllegalStateException", "desc": "A method is called when the object is not in a state that permits the operation.", "children": []}, {"name": "IndexOutOfBoundsException", "desc": "An index is outside the valid range.", "children": [{"name": "ArrayIndexOutOfBoundsException", "desc": "An array is accessed with an invalid index.", "children": []}, {"name": "StringIndexOutOfBoundsException", "desc": "A string is accessed with an invalid character index.", "children": []}]}, {"name": "NegativeArraySizeException", "desc": "Code attempts to create an array with a negative length.", "children": []}, {"name": "NullPointerException", "desc": "Code uses null where an object reference is required, such as calling a method on null.", "children": []}, {"name": "SecurityException", "desc": "A security manager or security-related check denies an operation (legacy in modern Java; context depends on API/runtime).", "children": []}, {"name": "TypeNotPresentException", "desc": "A type that is expected by name cannot be found.", "children": []}, {"name": "UnsupportedOperationException", "desc": "The requested operation is not supported by the object or implementation.", "children": []}, {"name": "NoSuchElementException", "desc": "A requested element does not exist, such as reading past an iterator's end.", "children": []}, {"name": "IllegalCallerException", "desc": "A method is called by a caller that is not permitted to invoke it.", "children": []}, {"name": "RejectedExecutionException", "desc": "An executor cannot accept a submitted task.", "children": []}, {"name": "CompletionException", "desc": "An asynchronous computation completes exceptionally; wraps the underlying cause.", "children": []}, {"name": "UncheckedIOException", "desc": "An IOException is wrapped as an unchecked exception.", "children": []}, {"name": "IllegalThreadStateException", "desc": "A thread operation is invalid for the thread's current state.", "children": []}, {"name": "BufferOverflowException", "desc": "A write is attempted when a buffer has no remaining space.", "children": []}, {"name": "BufferUnderflowException", "desc": "A read is attempted when a buffer has no remaining data.", "children": []}, {"name": "WrongThreadException", "desc": "An operation is invoked from a thread other than the one required.", "children": []}]}, {"name": "IOException", "desc": "An input/output operation fails. Usually checked; common for files, streams, sockets, and readers.", "children": [{"name": "FileNotFoundException", "desc": "A file cannot be opened because it does not exist or cannot be accessed.", "children": []}, {"name": "EOFException", "desc": "An input stream reaches the end unexpectedly while reading structured data.", "children": []}, {"name": "SocketException", "desc": "A socket operation fails.", "children": [{"name": "ConnectException", "desc": "A connection to a remote endpoint is refused or cannot be established.", "children": []}, {"name": "UnknownHostException", "desc": "A host name cannot be resolved to an address.", "children": []}, {"name": "SocketTimeoutException", "desc": "A socket read or accept operation times out.", "children": []}]}, {"name": "InterruptedIOException", "desc": "An I/O operation is interrupted or times out.", "children": [{"name": "SocketTimeoutException", "desc": "A socket operation exceeds its configured timeout.", "children": []}]}, {"name": "MalformedInputException", "desc": "Input bytes cannot be decoded using the selected character encoding.", "children": []}, {"name": "UnsupportedEncodingException", "desc": "A requested character encoding is not available.", "children": []}]}, {"name": "ReflectiveOperationException", "desc": "Base class for checked failures during reflective operations such as finding or creating classes and members.", "children": [{"name": "ClassNotFoundException", "desc": "An application requests a class by name, but the class loader cannot find it.", "children": []}, {"name": "IllegalAccessException", "desc": "Reflection attempts to access a class member that is not accessible.", "children": []}, {"name": "InstantiationException", "desc": "Reflection cannot instantiate the requested class, for example because it is abstract.", "children": []}, {"name": "InvocationTargetException", "desc": "A method invoked through reflection throws an exception; the original is available as the cause/target exception.", "children": []}, {"name": "NoSuchFieldException", "desc": "A requested field does not exist.", "children": []}, {"name": "NoSuchMethodException", "desc": "A requested method does not exist.", "children": []}]}, {"name": "InterruptedException", "desc": "A thread is interrupted while waiting, sleeping, or blocked in an interruptible operation. Handle it thoughtfully, often by restoring the interrupt status when appropriate.", "children": []}, {"name": "SQLException", "desc": "A database access or related JDBC operation fails. May include SQL state, vendor code, and chained exceptions.", "children": []}, {"name": "TimeoutException", "desc": "An operation does not complete within the allowed time.", "children": []}, {"name": "ExecutionException", "desc": "A task executed through a Future completes by throwing an exception; inspect its cause.", "children": []}, {"name": "ParseException", "desc": "A parser cannot parse input in the expected format.", "children": []}, {"name": "CloneNotSupportedException", "desc": "An object's class does not support the requested cloning operation.", "children": []}, {"name": "ClassNotFoundException", "desc": "A class loader cannot find a class requested by name.", "children": []}, {"name": "InstantiationException", "desc": "An attempt to instantiate a class fails.", "children": []}, {"name": "GeneralSecurityException", "desc": "Base class for checked security-related failures.", "children": [{"name": "CertificateException", "desc": "A certificate cannot be parsed, validated, or processed.", "children": []}, {"name": "NoSuchAlgorithmException", "desc": "A requested cryptographic algorithm is unavailable.", "children": []}, {"name": "InvalidKeyException", "desc": "A cryptographic key is invalid for the requested operation.", "children": []}]}, {"name": "URISyntaxException", "desc": "A string does not conform to URI syntax.", "children": []}, {"name": "ParserConfigurationException", "desc": "An XML parser cannot be configured as requested.", "children": []}, {"name": "SAXException", "desc": "An XML SAX parser or handler encounters an error.", "children": []}, {"name": "TransformerException", "desc": "An XML transformation operation fails.", "children": []}, {"name": "NamingException", "desc": "A naming or directory service operation fails.", "children": []}, {"name": "DataFormatException", "desc": "Compressed or encoded data is not in the expected format.", "children": []}, {"name": "BrokenBarrierException", "desc": "A thread waiting at a CyclicBarrier finds that the barrier was broken.", "children": []}, {"name": "ExecutionControlException", "desc": "A JShell execution-control operation fails.", "children": []}, {"name": "PrintException", "desc": "A printing operation fails.", "children": []}, {"name": "AWTException", "desc": "An Abstract Window Toolkit operation fails.", "children": []}]}]};
+const NS='http://www.w3.org/2000/svg', boxW=206, boxH=32, dx=258, dy=45, margin=35;
+let nodes=[], matches=[], matchIndex=0, selected=null, layout=[];
+function walk(n,parent=null,depth=0,path=[]){
+ const item={data:n,parent,depth,path:[...path,n.name],children:[],x:0,y:0};
+ nodes.push(item);
+ (n.children||[]).forEach(c=>item.children.push(walk(c,item,depth+1,item.path)));
+ return item;
+}
+const root=walk(DATA);
+function assignY(n){
+ if(!n.children.length){n.y=layout.length*dy+margin;layout.push(n);return n.y;}
+ const ys=n.children.map(assignY);n.y=(ys[0]+ys[ys.length-1])/2;return n.y;
+}
+assignY(root);
+function all(n){return [n,...n.children.flatMap(all)]}
+const flat=all(root); flat.forEach(n=>n.x=margin+n.depth*dx);
+const maxDepth=Math.max(...flat.map(n=>n.depth));
+const maxY=Math.max(...flat.map(n=>n.y))+margin;
+const svg=document.getElementById('tree');svg.setAttribute('width',margin*2+(maxDepth+1)*dx);svg.setAttribute('height',maxY);
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);Object.entries(attrs||{}).forEach(([k,v])=>e.setAttribute(k,v));parent.appendChild(e);return e;}
+flat.forEach(n=>{if(n.parent){const p=n.parent;el('path',{d:`M ${p.x+boxW} ${p.y+boxH/2} H ${p.x+boxW+24} V ${n.y+boxH/2} H ${n.x}`,class:'edge'},svg);}});
+function category(n){
+ if(n.name==='Throwable')return 'root';
+ if(n.name==='Error'||n.path.includes('Error')||n.path.includes('LinkageError')||n.path.includes('VirtualMachineError'))return 'error';
+ if(n.name==='RuntimeException'||n.path.includes('RuntimeException'))return 'runtime';
+ return 'exception';
+}
+flat.forEach(n=>{
+ const g=el('g',{class:`node ${category(n)}`,tabindex:'0',role:'button','aria-label':`${n.data.name}: ${n.data.desc}`},svg);
+ n.g=g;
+ el('rect',{x:n.x,y:n.y,width:boxW,height:boxH},g);
+ const t=el('text',{x:n.x+10,y:n.y+21},g);t.textContent=n.data.name;
+ g.addEventListener('click',()=>select(n));
+ g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(n)}});
+});
+function select(n){
+ selected=n;document.querySelectorAll('.node').forEach(g=>g.classList.remove('selected'));
+ n.g.classList.add('selected');
+ document.getElementById('detailName').textContent=n.data.name;
+ document.getElementById('detailDesc').textContent=n.data.desc;
+ document.getElementById('detailPath').textContent=n.path.join('  ›  ');
+ const tags=[];
+ if(n.name==='Throwable')tags.push('Root class');
+ else if(n.path.includes('Error'))tags.push('Error · unchecked');
+ else if(n.name==='RuntimeException'||n.path.includes('RuntimeException'))tags.push('Runtime exception · unchecked');
+ else tags.push('Exception · checked (usually)');
+ tags.push(`Depth ${n.depth}`);
+ document.getElementById('detailTags').innerHTML=tags.map(x=>`<span class="pill">${x}</span>`).join('');
+}
+function runSearch(){
+ const q=document.getElementById('search').value.trim().toLowerCase();
+ matches= q?flat.filter(n=>n.data.name.toLowerCase().includes(q)):[];matchIndex=0;
+ flat.forEach(n=>{n.g.classList.remove('match','dim');if(q&&!n.data.name.toLowerCase().includes(q))n.g.classList.add('dim');});
+ matches.forEach(n=>n.g.classList.add('match'));
+ document.getElementById('status').textContent=q?`${matches.length} match${matches.length===1?'':'es'}`:`${flat.length} classes`;
+ if(matches.length)gotoMatch(0);
+}
+function gotoMatch(i){
+ if(!matches.length)return;
+ matchIndex=(i+matches.length)%matches.length;
+ const n=matches[matchIndex];select(n);
+ document.getElementById('status').textContent=`${matchIndex+1} of ${matches.length} matches`;
+ document.getElementById('viewport').scrollTo({left:Math.max(0,n.x-100),top:Math.max(0,n.y-160),behavior:'smooth'});
+}
+document.getElementById('search').addEventListener('input',runSearch);
+document.getElementById('search').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();gotoMatch(matchIndex+1)}});
+document.getElementById('prev').onclick=()=>gotoMatch(matchIndex-1);
+document.getElementById('next').onclick=()=>gotoMatch(matchIndex+1);
+document.getElementById('reset').onclick=()=>{document.getElementById('search').value='';runSearch();document.getElementById('viewport').scrollTo({left:0,top:0,behavior:'smooth'});select(root)};
+document.getElementById('status').textContent=`${flat.length} classes`;
+select(root);
+</script>
+</body></html>
